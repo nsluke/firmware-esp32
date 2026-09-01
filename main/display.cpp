@@ -293,6 +293,27 @@ void display_draw(const uint8_t *pix, int width, int height, int channels,
   }
 #endif
 
+  const int drawn_w = width * scale;
+  const int drawn_h = height * scale;
+
+  // An image smaller than the panel - a 64x32 app on a 64x64 panel, say -
+  // covers only part of the buffer, and this draws straight into the DMA
+  // buffer without clearing. The rows it does not cover would otherwise keep
+  // what was in THIS buffer two frames ago, which double buffering turns into
+  // a frozen remnant alternating between two old frames. Centre it and clear
+  // the rest so what lands on the panel is defined by this frame alone.
+  int off_x = (WIDTH - drawn_w) / 2;
+  int off_y = (HEIGHT - drawn_h) / 2;
+  if (off_x < 0) {
+    off_x = 0;
+  }
+  if (off_y < 0) {
+    off_y = 0;
+  }
+  if (drawn_w < WIDTH || drawn_h < HEIGHT) {
+    _matrix->clearScreen();
+  }
+
   for (unsigned int i = 0; i < height; i++) {
     for (unsigned int j = 0; j < width; j++) {
       const uint8_t *p = &pix[(i * width + j) * channels];
@@ -303,7 +324,8 @@ void display_draw(const uint8_t *pix, int width, int height, int channels,
       // Draw each pixel scaled up (2x2 pixels for each original pixel)
       for (int sy = 0; sy < scale; sy++) {
         for (int sx = 0; sx < scale; sx++) {
-          _matrix->drawPixelRGB888(j * scale + sx, i * scale + sy, r, g, b);
+          _matrix->drawPixelRGB888(off_x + j * scale + sx,
+                                   off_y + i * scale + sy, r, g, b);
         }
       }
     }
