@@ -151,6 +151,15 @@ menu "Application Configuration"
             bool "SM5266P shift register with DE control"
     endchoice
 
+    config PANEL_FOUR_SCAN_64
+        bool "Four-scan (1/16) 64x64 panel"
+        default n
+        help
+            Drive a 64x64 panel that scans 1/16 with doubled-width shift
+            chains (common on inexpensive 64x64 modules; connector has A-D
+            and no E). The DMA engine runs 128x32 and every pixel is remapped
+            through the four-scan transform. Overrides PANEL_HEIGHT_64.
+
     config BUTTON_PIN
         int "Button Pin"
         default -1

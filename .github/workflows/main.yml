@@ -30,6 +30,7 @@ jobs:
           - pixoticker
           - matrixportal-s3
           - matrixportal-s3-square
+          - matrixportal-s3-square-4scan
           - matrixportal-s3-square-595
           - matrixportal-s3-square-sm5266p
           - matrixportal-s3-waveshare

@@ -170,6 +170,34 @@
 #endif
 #endif
 
+// A four-scan 64x64 panel is electrically a 128x32 two-scan panel with the
+// 8-row groups folded side by side, so the DMA engine runs 128x32 and every
+// logical pixel is remapped on the way in. The transform is the library's
+// ScanTypeMapping<FOUR_SCAN_64PX_HIGH> with pixel_base = WIDTH, inlined here
+// because the firmware draws through its own path rather than the virtual
+// panel class.
+#if CONFIG_PANEL_FOUR_SCAN_64
+#undef HEIGHT
+#define HEIGHT 64
+#define DMA_WIDTH (WIDTH * 2)
+#define DMA_HEIGHT (HEIGHT / 2)
+static inline void four_scan_map(int *x, int *y) {
+  int yy = *y;
+  if ((yy & 8) != ((yy & 16) >> 1)) {
+    yy = ((yy & 0b11000) ^ 0b11000) + (yy & 0b11100111);
+  }
+  if ((yy & 8) == 0) {
+    *x += ((*x / WIDTH) + 1) * WIDTH;
+  } else {
+    *x += (*x / WIDTH) * WIDTH;
+  }
+  *y = (yy >> 4) * 8 + (yy & 0b00000111);
+}
+#else
+#define DMA_WIDTH WIDTH
+#define DMA_HEIGHT HEIGHT
+#endif
+
 static MatrixPanel_I2S_DMA *_matrix;
 static uint8_t _brightness = DISPLAY_DEFAULT_BRIGHTNESS;
 static const char *TAG = "display";
@@ -231,8 +259,8 @@ int display_initialize(void) {
 #define LINE_DRIVER HUB75_I2S_CFG::TYPE138
 #endif
 
-  HUB75_I2S_CFG mxconfig(WIDTH,                   // width
-                         HEIGHT,                  // height
+  HUB75_I2S_CFG mxconfig(DMA_WIDTH,               // width
+                         DMA_HEIGHT,              // height
                          1,                       // chain length
                          pins,                    // pin mapping
                          HUB75_I2S_CFG::FM6126A,  // driver chip
@@ -332,8 +360,12 @@ void display_draw(const uint8_t *pix, int width, int height, int channels,
       // Draw each pixel scaled up (2x2 pixels for each original pixel)
       for (int sy = 0; sy < scale; sy++) {
         for (int sx = 0; sx < scale; sx++) {
-          _matrix->drawPixelRGB888(off_x + j * scale + sx,
-                                   off_y + i * scale + sy, r, g, b);
+          int px = off_x + j * scale + sx;
+          int py = off_y + i * scale + sy;
+#if CONFIG_PANEL_FOUR_SCAN_64
+          four_scan_map(&px, &py);
+#endif
+          _matrix->drawPixelRGB888(px, py, r, g, b);
         }
       }
     }
@@ -345,6 +377,9 @@ void display_clear(void) { _matrix->clearScreen(); }
 
 void display_draw_pixel(int x, int y, uint8_t r, uint8_t g, uint8_t b) {
   if (_matrix != NULL) {
+#if CONFIG_PANEL_FOUR_SCAN_64
+    four_scan_map(&x, &y);
+#endif
     _matrix->drawPixelRGB888(x, y, r, g, b);
     _matrix->flipDMABuffer();
   }
