@@ -217,6 +217,20 @@ static inline uint8_t brightness_percent_to_8bit(uint8_t pct) {
 }
 
 int display_initialize(void) {
+#if CONFIG_FORCE_SWAP_COLORS_OFF
+  // Service build: correct the stored flag, then carry on normally. The
+  // panel this is for shows blue as green because the target default swaps
+  // G/B for Adafruit's own panels.
+  if (nvs_get_swap_colors()) {
+    nvs_set_swap_colors(false);
+    esp_err_t err = nvs_save_settings();
+    ESP_LOGW(TAG, "FORCE_SWAP_COLORS_OFF: wrote swap_colors=false (%s)",
+             esp_err_to_name(err));
+  } else {
+    ESP_LOGW(TAG, "FORCE_SWAP_COLORS_OFF: swap_colors already false");
+  }
+#endif
+
   // Get swap_colors setting
   bool swap_colors = nvs_get_swap_colors();
 

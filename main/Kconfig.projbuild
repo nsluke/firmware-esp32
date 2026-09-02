@@ -160,6 +160,17 @@ menu "Application Configuration"
             and no E). The DMA engine runs 128x32 and every pixel is remapped
             through the four-scan transform. Overrides PANEL_HEIGHT_64.
 
+    config FORCE_SWAP_COLORS_OFF
+        bool "Service build: write swap_colors=false to NVS at boot"
+        default n
+        help
+            One-shot maintenance build. The colour swap is a per-panel
+            property stored in NVS, and the only supported way to change it
+            is the AP config portal - which rewrites the wifi credentials
+            from the same form. This writes the flag directly at boot so the
+            setting can be corrected over USB without touching wifi. Flash
+            it once, let it boot, then flash the normal firmware back.
+
     config BUTTON_PIN
         int "Button Pin"
         default -1
