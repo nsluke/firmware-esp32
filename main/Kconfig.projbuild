@@ -122,6 +122,65 @@ menu "Application Configuration"
             bool "Waveshare ESP32-S3-RGB-Matrix"
     endchoice
 
+    config PANEL_HEIGHT_64
+        bool "64-row panel (64x64)"
+        default n
+        help
+            Drive a 64x64 panel instead of the default 64x32. A 64x64 panel is
+            wired exactly like a 64x32 one plus the E address line, so this is
+            a property of the panel rather than of the board: set it on top of
+            a board whose CH_E is wired to a real GPIO. Boards that fix their
+            own geometry (the 128x64 ones) ignore it.
+
+    choice PANEL_LINE_DRIVER
+        prompt "Row (line) driver type"
+        default PANEL_LINE_DRIVER_138
+        help
+            How the panel selects rows. Most panels decode A-E with 138-style
+            3-to-8 decoders. Some - including many 64x64 panels with eight
+            row-driver ICs on the back - clock the row select through shift
+            registers instead, and show NOTHING when driven as 138-style.
+
+        config PANEL_LINE_DRIVER_138
+            bool "74HC138-style decoder (most panels)"
+
+        config PANEL_LINE_DRIVER_595
+            bool "Shift register (TYPE595 / SM5368)"
+
+        config PANEL_LINE_DRIVER_SM5266P
+            bool "SM5266P shift register with DE control"
+    endchoice
+
+    config PANEL_FOUR_SCAN_64
+        bool "Four-scan (1/16) 64x64 panel"
+        default n
+        help
+            Drive a 64x64 panel that scans 1/16 with doubled-width shift
+            chains (common on inexpensive 64x64 modules; connector has A-D
+            and no E). The DMA engine runs 128x32 and every pixel is remapped
+            through the four-scan transform. Overrides PANEL_HEIGHT_64.
+
+    config FORCE_SWAP_COLORS_OFF
+        bool "Service build: write swap_colors=false to NVS at boot"
+        default n
+        help
+            One-shot maintenance build. The colour swap is a per-panel
+            property stored in NVS, and the only supported way to change it
+            is the AP config portal - which rewrites the wifi credentials
+            from the same form. This writes the flag directly at boot so the
+            setting can be corrected over USB without touching wifi. Flash
+            it once, let it boot, then flash the normal firmware back.
+
+    config FORCE_SWAP_COLORS_ON
+        bool "Diagnostic build: force the colour swap on, ignoring NVS"
+        default n
+        help
+            Moves the green and blue data onto each other's GPIOs without
+            writing anything to NVS. Used to tell a broken board-side channel
+            from dead LEDs: if blue content lights when its data is driven on
+            the other pin, the fault is the original pin's path, not the
+            panel. Flash the normal firmware to undo - nothing persists.
+
     config BUTTON_PIN
         int "Button Pin"
         default -1

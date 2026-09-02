@@ -158,8 +158,44 @@
 #define WIDTH 64
 #endif
 
+// Boards that drive a fixed 128x64 panel set HEIGHT in their block above.
+// Everything else is a 64-wide panel that is either 32 or 64 rows tall, which
+// is the same wiring either way plus the E address line, so the row count
+// comes from the build target rather than from a separate board definition.
 #ifndef HEIGHT
+#if CONFIG_PANEL_HEIGHT_64
+#define HEIGHT 64
+#else
 #define HEIGHT 32
+#endif
+#endif
+
+// A four-scan 64x64 panel is electrically a 128x32 two-scan panel with the
+// 8-row groups folded side by side, so the DMA engine runs 128x32 and every
+// logical pixel is remapped on the way in. The transform is the library's
+// ScanTypeMapping<FOUR_SCAN_64PX_HIGH> with pixel_base = WIDTH, inlined here
+// because the firmware draws through its own path rather than the virtual
+// panel class.
+#if CONFIG_PANEL_FOUR_SCAN_64
+#undef HEIGHT
+#define HEIGHT 64
+#define DMA_WIDTH (WIDTH * 2)
+#define DMA_HEIGHT (HEIGHT / 2)
+static inline void four_scan_map(int *x, int *y) {
+  int yy = *y;
+  if ((yy & 8) != ((yy & 16) >> 1)) {
+    yy = ((yy & 0b11000) ^ 0b11000) + (yy & 0b11100111);
+  }
+  if ((yy & 8) == 0) {
+    *x += ((*x / WIDTH) + 1) * WIDTH;
+  } else {
+    *x += (*x / WIDTH) * WIDTH;
+  }
+  *y = (yy >> 4) * 8 + (yy & 0b00000111);
+}
+#else
+#define DMA_WIDTH WIDTH
+#define DMA_HEIGHT HEIGHT
 #endif
 
 static MatrixPanel_I2S_DMA *_matrix;
@@ -181,8 +217,28 @@ static inline uint8_t brightness_percent_to_8bit(uint8_t pct) {
 }
 
 int display_initialize(void) {
+#if CONFIG_FORCE_SWAP_COLORS_OFF
+  // Service build: correct the stored flag, then carry on normally. The
+  // panel this is for shows blue as green because the target default swaps
+  // G/B for Adafruit's own panels.
+  if (nvs_get_swap_colors()) {
+    nvs_set_swap_colors(false);
+    esp_err_t err = nvs_save_settings();
+    ESP_LOGW(TAG, "FORCE_SWAP_COLORS_OFF: wrote swap_colors=false (%s)",
+             esp_err_to_name(err));
+  } else {
+    ESP_LOGW(TAG, "FORCE_SWAP_COLORS_OFF: swap_colors already false");
+  }
+#endif
+
   // Get swap_colors setting
   bool swap_colors = nvs_get_swap_colors();
+#if CONFIG_FORCE_SWAP_COLORS_ON
+  // Diagnostic build: override the stored value for this boot only. Nothing
+  // is written back, so flashing the normal firmware restores the setting.
+  swap_colors = true;
+  ESP_LOGW(TAG, "FORCE_SWAP_COLORS_ON: overriding NVS for this boot only");
+#endif
 
   // Initialize all pins to their default configuration
   int8_t pin_R1 = R1, pin_G1 = G1, pin_BL1 = BL1;
@@ -215,12 +271,20 @@ int display_initialize(void) {
   bool invert_clock_phase = true;
 #endif
 
-  HUB75_I2S_CFG mxconfig(WIDTH,                   // width
-                         HEIGHT,                  // height
+#if CONFIG_PANEL_LINE_DRIVER_595
+#define LINE_DRIVER HUB75_I2S_CFG::TYPE595
+#elif CONFIG_PANEL_LINE_DRIVER_SM5266P
+#define LINE_DRIVER HUB75_I2S_CFG::SM5266P
+#else
+#define LINE_DRIVER HUB75_I2S_CFG::TYPE138
+#endif
+
+  HUB75_I2S_CFG mxconfig(DMA_WIDTH,               // width
+                         DMA_HEIGHT,              // height
                          1,                       // chain length
                          pins,                    // pin mapping
                          HUB75_I2S_CFG::FM6126A,  // driver chip
-                         HUB75_I2S_CFG::TYPE138,  // line driver
+                         LINE_DRIVER,             // line driver
                          true,                    // double-buffering
                          HUB75_I2S_CFG::HZ_10M,   // clock speed
                          1,                       // latch blanking
@@ -285,6 +349,27 @@ void display_draw(const uint8_t *pix, int width, int height, int channels,
   }
 #endif
 
+  const int drawn_w = width * scale;
+  const int drawn_h = height * scale;
+
+  // An image smaller than the panel - a 64x32 app on a 64x64 panel, say -
+  // covers only part of the buffer, and this draws straight into the DMA
+  // buffer without clearing. The rows it does not cover would otherwise keep
+  // what was in THIS buffer two frames ago, which double buffering turns into
+  // a frozen remnant alternating between two old frames. Centre it and clear
+  // the rest so what lands on the panel is defined by this frame alone.
+  int off_x = (WIDTH - drawn_w) / 2;
+  int off_y = (HEIGHT - drawn_h) / 2;
+  if (off_x < 0) {
+    off_x = 0;
+  }
+  if (off_y < 0) {
+    off_y = 0;
+  }
+  if (drawn_w < WIDTH || drawn_h < HEIGHT) {
+    _matrix->clearScreen();
+  }
+
   for (unsigned int i = 0; i < height; i++) {
     for (unsigned int j = 0; j < width; j++) {
       const uint8_t *p = &pix[(i * width + j) * channels];
@@ -295,7 +380,12 @@ void display_draw(const uint8_t *pix, int width, int height, int channels,
       // Draw each pixel scaled up (2x2 pixels for each original pixel)
       for (int sy = 0; sy < scale; sy++) {
         for (int sx = 0; sx < scale; sx++) {
-          _matrix->drawPixelRGB888(j * scale + sx, i * scale + sy, r, g, b);
+          int px = off_x + j * scale + sx;
+          int py = off_y + i * scale + sy;
+#if CONFIG_PANEL_FOUR_SCAN_64
+          four_scan_map(&px, &py);
+#endif
+          _matrix->drawPixelRGB888(px, py, r, g, b);
         }
       }
     }
@@ -307,6 +397,9 @@ void display_clear(void) { _matrix->clearScreen(); }
 
 void display_draw_pixel(int x, int y, uint8_t r, uint8_t g, uint8_t b) {
   if (_matrix != NULL) {
+#if CONFIG_PANEL_FOUR_SCAN_64
+    four_scan_map(&x, &y);
+#endif
     _matrix->drawPixelRGB888(x, y, r, g, b);
     _matrix->flipDMABuffer();
   }
