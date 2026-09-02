@@ -233,6 +233,12 @@ int display_initialize(void) {
 
   // Get swap_colors setting
   bool swap_colors = nvs_get_swap_colors();
+#if CONFIG_FORCE_SWAP_COLORS_ON
+  // Diagnostic build: override the stored value for this boot only. Nothing
+  // is written back, so flashing the normal firmware restores the setting.
+  swap_colors = true;
+  ESP_LOGW(TAG, "FORCE_SWAP_COLORS_ON: overriding NVS for this boot only");
+#endif
 
   // Initialize all pins to their default configuration
   int8_t pin_R1 = R1, pin_G1 = G1, pin_BL1 = BL1;

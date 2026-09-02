@@ -171,6 +171,16 @@ menu "Application Configuration"
             setting can be corrected over USB without touching wifi. Flash
             it once, let it boot, then flash the normal firmware back.
 
+    config FORCE_SWAP_COLORS_ON
+        bool "Diagnostic build: force the colour swap on, ignoring NVS"
+        default n
+        help
+            Moves the green and blue data onto each other's GPIOs without
+            writing anything to NVS. Used to tell a broken board-side channel
+            from dead LEDs: if blue content lights when its data is driven on
+            the other pin, the fault is the original pin's path, not the
+            panel. Flash the normal firmware to undo - nothing persists.
+
     config BUTTON_PIN
         int "Button Pin"
         default -1
