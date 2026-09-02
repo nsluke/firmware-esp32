@@ -223,12 +223,20 @@ int display_initialize(void) {
   bool invert_clock_phase = true;
 #endif
 
+#if CONFIG_PANEL_LINE_DRIVER_595
+#define LINE_DRIVER HUB75_I2S_CFG::TYPE595
+#elif CONFIG_PANEL_LINE_DRIVER_SM5266P
+#define LINE_DRIVER HUB75_I2S_CFG::SM5266P
+#else
+#define LINE_DRIVER HUB75_I2S_CFG::TYPE138
+#endif
+
   HUB75_I2S_CFG mxconfig(WIDTH,                   // width
                          HEIGHT,                  // height
                          1,                       // chain length
                          pins,                    // pin mapping
                          HUB75_I2S_CFG::FM6126A,  // driver chip
-                         HUB75_I2S_CFG::TYPE138,  // line driver
+                         LINE_DRIVER,             // line driver
                          true,                    // double-buffering
                          HUB75_I2S_CFG::HZ_10M,   // clock speed
                          1,                       // latch blanking

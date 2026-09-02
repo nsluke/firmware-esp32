@@ -132,6 +132,25 @@ menu "Application Configuration"
             a board whose CH_E is wired to a real GPIO. Boards that fix their
             own geometry (the 128x64 ones) ignore it.
 
+    choice PANEL_LINE_DRIVER
+        prompt "Row (line) driver type"
+        default PANEL_LINE_DRIVER_138
+        help
+            How the panel selects rows. Most panels decode A-E with 138-style
+            3-to-8 decoders. Some - including many 64x64 panels with eight
+            row-driver ICs on the back - clock the row select through shift
+            registers instead, and show NOTHING when driven as 138-style.
+
+        config PANEL_LINE_DRIVER_138
+            bool "74HC138-style decoder (most panels)"
+
+        config PANEL_LINE_DRIVER_595
+            bool "Shift register (TYPE595 / SM5368)"
+
+        config PANEL_LINE_DRIVER_SM5266P
+            bool "SM5266P shift register with DE control"
+    endchoice
+
     config BUTTON_PIN
         int "Button Pin"
         default -1
