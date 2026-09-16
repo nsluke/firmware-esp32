@@ -103,7 +103,14 @@
 #define CH_B 36
 #define CH_C 48
 #define CH_D 35
-#define CH_E 8      // The crucial update mapping address E to GPIO 8
+// Address E is GPIO 21 on a stock MatrixPortal S3, exactly as on the 64x32
+// and 64x64 targets above - every other pin in this block is identical to
+// theirs, so E cannot differ. Adafruit's Address-E solder jumper selects
+// which HUB75 CONNECTOR PIN (8 or 16) GPIO 21 reaches; "8" there is a
+// connector pin number, not a GPIO. This was 8 until 2026-09-16, which
+// left a 1/32-scan panel without its top address bit: rows 32-63 alias
+// onto 0-31 and the image looks vertically doubled rather than dead.
+#define CH_E 21
 #define CLK 2
 #define LAT 47
 #define OE 14
